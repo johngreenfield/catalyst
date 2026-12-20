@@ -6,11 +6,11 @@
  * Version: 0.7
  */
 
-import { updateSubmitButtonText, updatePromptPlaceholder, clearStream } from './ui-helpers.js';
+import { updateSubmitButtonText, updatePromptPlaceholder } from './ui-helpers.js';
 import { initializeTheme } from './theme.js';
 import { initializeSettings } from './settings.js';
 import { initializeShortcuts } from './shortcuts.js';
-import { processPrompt } from './api.js';
+import { processPrompt, cancelActiveRequest } from './api.js';
 import { copyToClipboard } from './clipboard.js';
 
 /**
@@ -88,14 +88,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (stopButton) {
         stopButton.addEventListener('click', () => {
-            clearStream();
-            // The `finally` block in processPrompt will handle resetting the UI.
+            cancelActiveRequest();
         });
     }
 
     if (clearButton) {
         clearButton.addEventListener('click', () => {
-            clearStream();
+            cancelActiveRequest();
 
             if (promptInput) {
                 promptInput.value = '';

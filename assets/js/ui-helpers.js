@@ -85,48 +85,108 @@ export function updatePromptPlaceholder(tool) {
     promptInput.setAttribute('placeholder', placeholderText);
 }
 /**
- * Renders text into an element. If the 'typingEffectEnabled' setting is true,
- * it simulates a word-by-word streaming effect. Otherwise, it renders the
- * full text immediately. The text is sanitized before being parsed as Markdown.
+ * Builds a flat sequence of lightweight DOM operations from a sanitized DOM subtree
+ * so text can be revealed progressively in O(N) time without re-parsing Markdown.
+ * @param {Node} rootNode
+ * @returns {Array<object>}
+ */
+function buildRenderOps(rootNode) {
+    const ops = [];
+
+    function walk(node) {
+        for (const child of node.childNodes) {
+            if (child.nodeType === Node.TEXT_NODE) {
+                const value = child.nodeValue || '';
+                if (value === '') continue;
+                // Group each word with its trailing whitespace so we never waste a tick on spaces alone.
+                const tokens = value.match(/\S+\s*|\s+/g);
+                if (tokens) {
+                    for (const token of tokens) {
+                        ops.push({ type: 'text', value: token });
+                    }
+                }
+            } else if (child.nodeType === Node.ELEMENT_NODE) {
+                ops.push({ type: 'enter', node: child.cloneNode(false) });
+                walk(child);
+                ops.push({ type: 'exit' });
+            }
+        }
+    }
+
+    walk(rootNode);
+    return ops;
+}
+
+/**
+ * Renders text into an element. Parses Markdown and sanitizes HTML once, then either
+ * renders immediately or progressively reveals text tokens in O(N) time when the
+ * 'typingEffectEnabled' setting is active.
  * @param {HTMLElement} element The container element to display the text in.
- * @param {string} text The full text to stream.
- * @param {number} [speed=40] The delay in milliseconds between each part.
- * @returns {Promise<void>} A promise that resolves when the streaming is complete.
+ * @param {string} text The full Markdown text to render.
+ * @param {number} [speed=40] The delay in milliseconds between each reveal tick.
+ * @returns {Promise<void>} A promise that resolves when rendering is complete or stopped.
  */
 const DEFAULT_STREAMING_SPEED = 40; // Milliseconds
+const TOKENS_PER_TICK = 2; // Reveal 2 word-tokens per tick for smooth, responsive pacing
 export function streamText(element, text, speed = DEFAULT_STREAMING_SPEED) {
-
     return new Promise(resolve => {
-        clearStream(); // This will also clear any lingering `streamResolve`
-        streamResolve = resolve; // Store the new resolve function
+        clearStream(); // Clear any lingering interval and resolve previous promise
+        streamResolve = resolve;
         element.dataset.rawText = text; // Store the original markdown text for copying
 
+        // Parse Markdown once and sanitize the resulting HTML once.
+        const safeHtml = DOMPurify.sanitize(marked.parse(text));
         const typingEffectEnabled = localStorage.getItem('typingEffectEnabled') !== 'false';
 
         if (!typingEffectEnabled) {
-            // If typing effect is disabled, display the full text immediately.
-            // Parse Markdown first, then sanitize the resulting HTML with DOMPurify.
-            element.innerHTML = DOMPurify.sanitize(marked.parse(text));
+            element.innerHTML = safeHtml;
             if (streamResolve) {
                 streamResolve();
                 streamResolve = null;
             }
-            return; // Exit the function early
+            return;
         }
 
-        element.innerHTML = ''; // Use innerHTML to render markdown
-        const parts = text.split(/(\s+)/); // Split by spaces/newlines but keep them
-        let i = 0;
-        let currentText = ''; // Keep track of the full markdown text
+        const template = document.createElement('template');
+        template.innerHTML = safeHtml;
+        const ops = buildRenderOps(template.content);
+
+        element.replaceChildren();
+        const parentStack = [element];
+        let activeTextNode = null;
+        let opIndex = 0;
 
         streamIntervalId = setInterval(() => {
-            // Check if the stream is still active before proceeding
-            if (streamIntervalId && i < parts.length) {
-                currentText += parts[i];
-                // On each tick, parse the accumulated markdown text and sanitize the rendered HTML.
-                element.innerHTML = DOMPurify.sanitize(marked.parse(currentText));
-                i++;
-            } else {
+            if (!streamIntervalId) return;
+
+            let revealedTokens = 0;
+            while (opIndex < ops.length && revealedTokens < TOKENS_PER_TICK) {
+                const op = ops[opIndex++];
+                const currentParent = parentStack[parentStack.length - 1];
+
+                if (op.type === 'enter') {
+                    currentParent.appendChild(op.node);
+                    parentStack.push(op.node);
+                    activeTextNode = null;
+                } else if (op.type === 'exit') {
+                    if (parentStack.length > 1) {
+                        parentStack.pop();
+                    }
+                    activeTextNode = null;
+                } else if (op.type === 'text') {
+                    if (!activeTextNode || activeTextNode.parentNode !== currentParent) {
+                        activeTextNode = document.createTextNode('');
+                        currentParent.appendChild(activeTextNode);
+                    }
+                    activeTextNode.nodeValue += op.value;
+                    // Only count visible non-whitespace tokens toward the per-tick budget.
+                    if (op.value.trim() !== '') {
+                        revealedTokens++;
+                    }
+                }
+            }
+
+            if (opIndex >= ops.length) {
                 clearInterval(streamIntervalId);
                 streamIntervalId = null;
                 if (streamResolve) {

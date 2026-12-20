@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catalyst-cache-v5'; // Increment cache version for new assets
+const CACHE_NAME = 'catalyst-cache-v6'; // Increment cache version for updated ES modules
 const OFFLINE_URL = '/offline.html';
 
 const urlsToCache = [
@@ -8,8 +8,15 @@ const urlsToCache = [
   OFFLINE_URL,
   '/site.webmanifest',
 
-  // Scripts - Corrected app.js to scripts.js and added vendor libraries
+  // Application ES modules and vendor libraries
+  '/assets/js/api.js',
+  '/assets/js/clipboard.js',
+  '/assets/js/config.js',
   '/assets/js/scripts.js',
+  '/assets/js/settings.js',
+  '/assets/js/shortcuts.js',
+  '/assets/js/theme.js',
+  '/assets/js/ui-helpers.js',
   '/node_modules/bootstrap/dist/js/bootstrap.bundle.min.js',
   '/node_modules/marked/lib/marked.umd.js',
   '/node_modules/dompurify/dist/purify.min.js',
@@ -105,16 +112,23 @@ self.addEventListener('fetch', event => {
       const cache = await caches.open(CACHE_NAME);
       const cachedResponse = await cache.match(event.request);
 
-      // Fetch from network in the background to update the cache.
-      const fetchPromise = fetch(event.request).then(networkResponse => {
-        if (networkResponse && networkResponse.status === 200) {
-          cache.put(event.request, networkResponse.clone());
-        }
-        return networkResponse;
-      });
+      // Fetch from network in the background to update the cache without unhandled offline rejections.
+      const fetchPromise = fetch(event.request)
+        .then(networkResponse => {
+          if (networkResponse && networkResponse.status === 200) {
+            cache.put(event.request, networkResponse.clone());
+          }
+          return networkResponse;
+        })
+        .catch(() => null);
 
-      // Return cached response if available, otherwise wait for network.
-      return cachedResponse || fetchPromise;
+      // Return cached response if available, otherwise wait for network (or clean 503 if offline).
+      if (cachedResponse) {
+        return cachedResponse;
+      }
+
+      const networkResponse = await fetchPromise;
+      return networkResponse || new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
     })()
   );
 });

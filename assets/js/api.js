@@ -6,6 +6,20 @@ import { streamText, clearStream } from './ui-helpers.js';
 import { getSessionApiKey } from './settings.js';
 import { DEFAULT_MODEL, getAndMigrateStoredModel } from './config.js';
 
+let activeAbortController = null;
+let activeRequestId = 0;
+
+/**
+ * Cancels any in-flight API fetch request and stops any active typing effect.
+ */
+export function cancelActiveRequest() {
+    if (activeAbortController) {
+        activeAbortController.abort();
+        activeAbortController = null;
+    }
+    clearStream();
+}
+
 /**
  * Manages the UI loading state by enabling/disabling buttons and showing/hiding spinners.
  * @param {boolean} isLoading - Whether to enter or exit the loading state.
@@ -57,12 +71,28 @@ async function baseFetch(url, options = {}) {
       headers: headers
   });
 
-  const data = await response.json();
+  const rawBody = await response.text();
+  let data = null;
+  if (rawBody.trim() !== '') {
+      try {
+          data = JSON.parse(rawBody);
+      } catch {
+          data = null;
+      }
+  }
 
   if (!response.ok) {
-      const error = new Error(data.error || `Request failed with status ${response.status}`);
+      const error = new Error((data && data.error) || `Request failed with status ${response.status}`);
       error.status = response.status;
-      error.details = data.details || null;
+      error.details = (data && data.details) || null;
+      error.isNonJson = !data;
+      throw error;
+  }
+
+  if (!data) {
+      const error = new Error('Received an unexpected non-JSON response from the server.');
+      error.status = response.status;
+      error.isNonJson = true;
       throw error;
   }
 
@@ -73,13 +103,15 @@ async function baseFetch(url, options = {}) {
 /**
  * Fetches the API response from the backend.
  * @param {object} payload - The data to send to the API.
+ * @param {AbortSignal} [signal] - Optional AbortSignal to cancel the request.
  * @returns {Promise<string>} The result text from the API.
  * @throws {Error} If the network request fails or the API returns an error.
  */
-async function fetchApiResponse(payload) {
+async function fetchApiResponse(payload, signal) {
     const data = await baseFetch('/api/gemini/handler.php', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal
     });
 
     if (!data.result) {
@@ -90,7 +122,93 @@ async function fetchApiResponse(payload) {
 }
 
 /**
- * Displays a formatted error message in a specified container.
+ * Maps an API or network error into a calm, actionable message for the user.
+ * @param {Error} error
+ * @returns {{ variant: string, title: string, message: string, detail: string|null }}
+ */
+function classifyApiError(error) {
+    const isNetworkError = !navigator.onLine
+        || (error instanceof TypeError && /fetch|network/i.test(error.message || ''));
+
+    if (isNetworkError) {
+        return {
+            variant: 'alert-warning',
+            title: 'Connection issue: ',
+            message: 'Could not reach the server. Please check your internet connection and try again.',
+            detail: null
+        };
+    }
+
+    const status = error.status;
+    const rawDetail = error.details && typeof error.details === 'object' && typeof error.details.message === 'string'
+        ? error.details.message
+        : null;
+
+    switch (status) {
+        case 400:
+            return {
+                variant: 'alert-warning',
+                title: 'Check your input: ',
+                message: error.message || 'The request could not be processed. Please review your input and try again.',
+                detail: null
+            };
+        case 401:
+            return {
+                variant: 'alert-danger',
+                title: 'API key not accepted: ',
+                message: 'Your Gemini API key appears to be invalid or revoked. Open Settings to check your key, or clear it to use the free default.',
+                detail: null
+            };
+        case 404:
+            return {
+                variant: 'alert-danger',
+                title: 'Model unavailable: ',
+                message: 'The selected AI model is not available for this API key. Open Settings and try switching to Gemini 3.5 Flash-Lite (Default).',
+                detail: null
+            };
+        case 422:
+            return {
+                variant: 'alert-warning',
+                title: 'Response filtered: ',
+                message: error.message || 'The model could not complete this request due to safety or content guidelines. Try rephrasing your prompt.',
+                detail: null
+            };
+        case 429:
+            return {
+                variant: 'alert-warning',
+                title: 'Rate limit reached: ',
+                message: 'Too many requests for this model or API key right now. Wait a moment and try again, or switch to Gemini 3.5 Flash-Lite in Settings for higher free-tier limits.',
+                detail: null
+            };
+        case 408:
+        case 502:
+        case 504:
+            return {
+                variant: 'alert-warning',
+                title: 'Service timeout: ',
+                message: 'The AI service took too long to respond or is temporarily unavailable. Please try again in a moment.',
+                detail: null
+            };
+        default:
+            if ((status && status >= 500) || error.isNonJson) {
+                return {
+                    variant: 'alert-danger',
+                    title: 'Server error: ',
+                    message: 'Something went wrong on the server. Please try again in a moment.',
+                    detail: null
+                };
+            }
+            return {
+                variant: 'alert-danger',
+                title: 'Something went wrong: ',
+                message: error.message || 'An unexpected error occurred. Please try again.',
+                detail: rawDetail
+            };
+    }
+}
+
+/**
+ * Displays a formatted error message in a specified container using safe DOM APIs.
  * @param {Error} error The error object to handle.
  * @param {HTMLElement} container The DOM element to display the error message in.
  */
@@ -98,32 +216,20 @@ function handleApiError(error, container) {
     console.error('API Error:', error);
     container.replaceChildren();
 
+    const { variant, title, message, detail } = classifyApiError(error);
+
     const alertDiv = document.createElement('div');
+    alertDiv.className = `alert ${variant}`;
     alertDiv.setAttribute('role', 'alert');
 
     const strong = document.createElement('strong');
+    strong.textContent = title;
+    alertDiv.append(strong, document.createTextNode(message));
 
-    // Check for network errors (e.g., server is down)
-    if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
-        alertDiv.className = 'alert alert-warning';
-        strong.textContent = 'Network Error: ';
-        alertDiv.append(strong, document.createTextNode('Could not connect to the server. Please check your internet connection.'));
-    } else {
-        // Handle API-specific or other general errors safely without innerHTML
-        alertDiv.className = 'alert alert-danger';
-        strong.textContent = 'An error occurred:';
-        alertDiv.append(strong, document.createElement('br'), document.createTextNode(error.message || 'Unknown error.'));
-
-        if (error.details) {
-            const detailText = typeof error.details === 'string'
-                ? error.details
-                : (error.details.message || JSON.stringify(error.details));
-            if (detailText) {
-                const small = document.createElement('small');
-                small.textContent = `Details: ${detailText}`;
-                alertDiv.append(document.createElement('br'), small);
-            }
-        }
+    if (detail) {
+        const small = document.createElement('small');
+        small.textContent = `Details: ${detail}`;
+        alertDiv.append(document.createElement('br'), small);
     }
 
     container.appendChild(alertDiv);
@@ -153,9 +259,13 @@ export async function processPrompt(payload) {
 
 
     // --- Prepare UI for new request ---
-    clearStream();
+    cancelActiveRequest();
     if (copyButton) copyButton.style.display = 'none';
     if (resultContainer.dataset.rawText) delete resultContainer.dataset.rawText;
+
+    const requestId = ++activeRequestId;
+    const controller = new AbortController();
+    activeAbortController = controller;
 
     setLoadingState(true);
 
@@ -168,15 +278,34 @@ export async function processPrompt(payload) {
         payload.language = language;
 
         // --- 2. Make API Call ---
-        const resultText = await fetchApiResponse(payload);
+        const resultText = await fetchApiResponse(payload, controller.signal);
 
         // --- 3. Stream and Display Result ---
         await streamText(resultContainer, resultText, 40);
 
-        if (copyButton) copyButton.style.display = 'block';
+        if (activeRequestId === requestId && copyButton && resultContainer.innerText.trim() !== '') {
+            copyButton.style.display = 'block';
+        }
     } catch (error) {
+        if (activeRequestId !== requestId) {
+            return;
+        }
+        if (error.name === 'AbortError') {
+            // User intentionally cancelled the in-flight request; restore placeholder cleanly.
+            if (!resultContainer.dataset.rawText) {
+                resultContainer.replaceChildren();
+                resultContainer.classList.add('is-placeholder');
+            }
+            return;
+        }
         handleApiError(error, resultContainer);
     } finally {
-        setLoadingState(false);
+        if (activeAbortController === controller) {
+            activeAbortController = null;
+        }
+        // Only reset loading UI if no newer request has superseded this one.
+        if (activeRequestId === requestId) {
+            setLoadingState(false);
+        }
     }
 }
