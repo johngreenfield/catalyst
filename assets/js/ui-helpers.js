@@ -105,9 +105,8 @@ export function streamText(element, text, speed = DEFAULT_STREAMING_SPEED) {
 
         if (!typingEffectEnabled) {
             // If typing effect is disabled, display the full text immediately.
-            // The `marked` library is loaded from a CDN in index.html.
-            const cleanText = DOMPurify.sanitize(text); // Sanitize the text
-            element.innerHTML = marked.parse(cleanText); // Then parse and render
+            // Parse Markdown first, then sanitize the resulting HTML with DOMPurify.
+            element.innerHTML = DOMPurify.sanitize(marked.parse(text));
             if (streamResolve) {
                 streamResolve();
                 streamResolve = null;
@@ -124,10 +123,8 @@ export function streamText(element, text, speed = DEFAULT_STREAMING_SPEED) {
             // Check if the stream is still active before proceeding
             if (streamIntervalId && i < parts.length) {
                 currentText += parts[i];
-                // On each tick, parse the accumulated markdown text and render it as HTML.
-                // The `marked` library is loaded from a CDN in index.html.
-                const cleanCurrentText = DOMPurify.sanitize(currentText); // Sanitize
-                element.innerHTML = marked.parse(cleanCurrentText); // Then parse and render
+                // On each tick, parse the accumulated markdown text and sanitize the rendered HTML.
+                element.innerHTML = DOMPurify.sanitize(marked.parse(currentText));
                 i++;
             } else {
                 clearInterval(streamIntervalId);

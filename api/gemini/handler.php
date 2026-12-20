@@ -9,32 +9,47 @@
  * maintainability, and consistency in error handling.
  */
 
-// Set other security headers
-header("X-Content-Type-Options: nosniff");
+// Set security headers
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: no-referrer');
+header('Cache-Control: no-store');
 
 // Set the response content type to JSON for API-like behavior.
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
+
+// Enforce POST-only requests.
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
+    echo json_encode(['error' => 'Method not allowed. Use POST.']);
+    exit;
+}
 
 // Include the centralized Gemini API helper functions.
-// IMPORTANT: This assumes `callGeminiApi` in the helper is updated to accept ($prompt, $apiKey, $model).
 include_once 'gemini_helper.php';
 // Use @include_once to prevent fatal errors if config.php doesn't exist.
-// This file should define a constant like: define('GEMINI_API_KEY', 'your_fallback_api_key'); 
+// This file should define constants: GEMINI_API_URL and GEMINI_API_KEY.
 @include_once 'config.php';
 
 // --- Determine API Key ---
 $apiKey = null;
+$isUserApiKey = false;
 $headers = function_exists('getallheaders') ? getallheaders() : [];
-$authHeader = $headers['Authorization'] ?? $headers['authorization'] ?? null;
+$authHeader = $headers['Authorization']
+    ?? $headers['authorization']
+    ?? $_SERVER['HTTP_AUTHORIZATION']
+    ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+    ?? null;
 
 // 1. Check for user-provided key in Authorization header
-if ($authHeader && preg_match('/Bearer\s(\S+)/', $authHeader, $matches)) {
+if (is_string($authHeader) && preg_match('/^Bearer\s+(\S+)$/i', trim($authHeader), $matches)) {
     $apiKey = $matches[1];
-} 
+    $isUserApiKey = true;
+}
 // 2. Fallback to the key from config.php if it's defined
-else if (defined('GEMINI_API_KEY')) {
+else if (defined('GEMINI_API_KEY') && !empty(GEMINI_API_KEY)) {
     $apiKey = GEMINI_API_KEY;
-    error_log("Catalyst API: Using fallback API key from config.");
 } else {
     error_log("Catalyst API: No API key was found or configured.");
 }
@@ -42,42 +57,69 @@ else if (defined('GEMINI_API_KEY')) {
 try {
     // --- Input Validation ---
     if (empty($apiKey)) {
-        // Log *why* we're throwing this exception - should help identify config issues.
         if (!defined('GEMINI_API_KEY')) {
             error_log("Catalyst API: GEMINI_API_KEY constant not defined in config.php");
         }
-        // If after all checks, no API key is available, throw an error.
-        throw new Exception('API key is not configured. Please provide one in the settings or configure a fallback key on the server.', 401); // Unauthorized
+        throw new Exception('API key is not configured. Please provide one in the settings or configure a fallback key on the server.', 401);
     }
+
     $rawInput = file_get_contents('php://input');
     $input = json_decode($rawInput, true);
-    
-    if (json_last_error() !== JSON_ERROR_NONE) {
+
+    if (json_last_error() !== JSON_ERROR_NONE || !is_array($input)) {
         throw new Exception('The provided request is not valid JSON.', 400);
     }
 
-    $tool = $input['tool'] ?? '';
-    $text = $input['text'] ?? '';
+    $tool = is_string($input['tool'] ?? null) ? trim($input['tool']) : '';
+    $rawText = $input['text'] ?? '';
 
-    // --- Strict Input Validation ---
-    // Validate 'model' against an allowlist
-    $allowed_models = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro'];
-    $model = in_array($input['model'] ?? '', $allowed_models) ? $input['model'] : 'gemini-2.5-flash-lite';
+    if (!is_string($rawText) || !mb_check_encoding($rawText, 'UTF-8')) {
+        throw new Exception('Input text must be valid UTF-8.', 400);
+    }
 
-    // Validate 'language' against an allowlist
-    $allowed_languages = ['en-GB', 'en-US'];
-    $language = in_array($input['language'] ?? '', $allowed_languages) ? $input['language'] : 'en-GB';
-    $languageName = ($language === 'en-US') ? 'US English' : 'British English';
+    // Strip only dangerous ASCII control chars; preserve tabs, newlines, and valid UTF-8 characters.
+    $text = trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $rawText));
 
-    // Sanitize text input to be safe for inclusion in the prompt string
-    $text = trim(filter_var($text, FILTER_UNSAFE_RAW, FILTER_FLAG_STRIP_LOW | FILTER_FLAG_STRIP_HIGH));
-
-    if (empty($tool) || empty($text)) {
+    if (empty($tool) || $text === '') {
         throw new Exception('Required parameters "tool" or "text" are missing.', 400);
     }
 
+    if (mb_strlen($text, 'UTF-8') > 2000) {
+        throw new Exception('Prompt is too long. Please limit your input to 2000 characters.', 400);
+    }
+
+    // --- Strict Model Validation, Migration & Fallback-Key Lockdown ---
+    $default_model = 'gemini-3.5-flash-lite';
+    $allowed_models = [
+        'gemini-3.5-flash-lite',
+        'gemini-3.8-flash',
+        'gemini-4-hydrogen',
+    ];
+    $model_migration_map = [
+        'gemini-2.5-flash-lite' => 'gemini-3.5-flash-lite',
+        'gemini-2.5-flash' => 'gemini-3.8-flash',
+        'gemini-2.5-pro' => 'gemini-4-hydrogen',
+    ];
+
+    $requested_model = is_string($input['model'] ?? null) ? trim($input['model']) : '';
+    if (isset($model_migration_map[$requested_model])) {
+        $requested_model = $model_migration_map[$requested_model];
+    }
+
+    // Lock requests using the server fallback key strictly to gemini-3.5-flash-lite.
+    if (!$isUserApiKey) {
+        $model = $default_model;
+    } else {
+        $model = in_array($requested_model, $allowed_models, true) ? $requested_model : $default_model;
+    }
+
+    // Validate 'language' against an allowlist
+    $allowed_languages = ['en-GB', 'en-US'];
+    $language = in_array($input['language'] ?? '', $allowed_languages, true) ? $input['language'] : 'en-GB';
+    $languageName = ($language === 'en-US') ? 'US English' : 'British English';
+
     // --- Get Optional, Tool-Specific Parameters ---
-    $spoons = (int)($input['spoons'] ?? 3); // Cast to int for safety
+    $spoons = max(1, min(3, (int)($input['spoons'] ?? 3))); // Clamp to 1..3
     $formality = $input['formality'] ?? 'more formal';
     $allowedFormalities = ['more formal', 'more casual', 'like a pirate'];
     if (!in_array($formality, $allowedFormalities, true)) {
@@ -116,36 +158,81 @@ Prioritize the To-Do list. Do not include empty categories. The user's text is i
 
     $prompt = $promptBuilders[$tool]();
 
-    // Prepend a system instruction to guide the model's output style.
+    // System instruction sent via native top-level systemInstruction field.
     $systemInstruction = <<<EOT
-<system_instructions>
-  <persona>
-    You are Catalyst, a friendly, encouraging, and non-judgmental AI assistant. Your primary goal is to help users, especially those with executive function challenges, by making tasks and information more manageable.
-  </persona>
-  <rules>
-    - Always be direct and get straight to the point.
-    - Use Markdown formatting (like lists, bold text, and italics) to make your responses clear and easy to read.
-    - NEVER mention the language you are writing in (e.g., "British English") unless the user's prompt explicitly asks about language.
-  </rules>
-</system_instructions>
+You are Catalyst, a friendly, encouraging, and non-judgmental AI assistant. Your primary goal is to help users, especially those with executive function challenges, by making tasks and information more manageable.
+
+Rules:
+- Always be direct and get straight to the point.
+- Use Markdown formatting (like lists, bold text, and italics) to make your responses clear and easy to read.
+- NEVER mention the language you are writing in (e.g., "British English") unless the user's prompt explicitly asks about language.
 EOT;
-    $prompt = $systemInstruction . "\n\n---\n\nUser Prompt:\n" . $prompt;
+
+    // Attach thinkingLevel only for models confirmed to support thinkingConfig.thinkingLevel.
+    // Omit for gemini-3.5-flash-lite so it uses its native fast default.
+    $thinkingLevel = null;
+    $deepTools = ['deep_dive', 'decision_helper'];
+    if ($model === 'gemini-3.8-flash') {
+        $thinkingLevel = in_array($tool, $deepTools, true) ? 'MEDIUM' : 'LOW';
+    } elseif ($model === 'gemini-4-hydrogen') {
+        $thinkingLevel = in_array($tool, $deepTools, true) ? 'HIGH' : 'LOW';
+    }
 
     // --- API Call and Response ---
-    // Pass the determined API key and model to the helper function.
-    $responseData = callGeminiApi($prompt, $apiKey, $model);
+    $responseData = callGeminiApi($prompt, $apiKey, $model, $systemInstruction, $thinkingLevel);
 
-    $generatedText = $responseData['candidates'][0]['content']['parts'][0]['text'] ?? 'Could not extract a valid response from the API result.';
+    // Check for prompt-level safety blocks before extracting candidate text.
+    $blockReason = $responseData['promptFeedback']['blockReason'] ?? null;
+    if (!empty($blockReason)) {
+        throw new GeminiApiException(
+            'Your request was blocked by the model safety filter.',
+            422,
+            ['blockReason' => $blockReason]
+        );
+    }
 
-echo json_encode(['result' => $generatedText]);
+    $candidate = $responseData['candidates'][0] ?? null;
+    $parts = is_array($candidate['content']['parts'] ?? null) ? $candidate['content']['parts'] : [];
+    $textSegments = [];
+    foreach ($parts as $part) {
+        if (!is_array($part) || !empty($part['thought'])) {
+            continue;
+        }
+        if (isset($part['text']) && is_string($part['text'])) {
+            $textSegments[] = $part['text'];
+        }
+    }
+
+    $generatedText = trim(implode('', $textSegments));
+
+    if ($generatedText === '') {
+        $finishReason = $candidate['finishReason'] ?? null;
+        if (in_array($finishReason, ['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'], true)) {
+            throw new GeminiApiException(
+                'The model could not generate a response due to safety or content policies.',
+                422,
+                ['finishReason' => $finishReason]
+            );
+        }
+        $generatedText = 'Could not extract a valid response from the API result.';
+    }
+
+    echo json_encode(['result' => $generatedText]);
 
 } catch (GeminiApiException $e) {
-    http_response_code($e->getCode());
-    echo json_encode(['error' => $e->getMessage(), 'details' => $e->getDetails()]);    
+    $statusCode = (int)$e->getCode();
+    if ($statusCode < 400 || $statusCode > 599) {
+        $statusCode = 502;
+    }
+    http_response_code($statusCode);
+    echo json_encode(['error' => $e->getMessage(), 'details' => $e->getDetails()]);
 } catch (Throwable $e) {
     error_log("Catalyst Unhandled Error: " . $e->getMessage());
-    // Return a generic error to the client to avoid leaking implementation details.
-    $httpCode = is_int($e->getCode()) && $e->getCode() > 0 ? $e->getCode() : 500;
+    $httpCode = is_int($e->getCode()) && $e->getCode() >= 400 && $e->getCode() <= 599 ? $e->getCode() : 500;
     http_response_code($httpCode);
-    echo json_encode(['error' => 'An unexpected server error occurred.']);
+    // Expose safe 4xx validation/auth messages; mask 5xx internals.
+    $clientMessage = ($httpCode >= 400 && $httpCode < 500)
+        ? $e->getMessage()
+        : 'An unexpected server error occurred.';
+    echo json_encode(['error' => $clientMessage]);
 }

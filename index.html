@@ -163,7 +163,7 @@
         <!-- --- Footer --- -->
         <footer class="footer mt-auto py-3 bg-body-tertiary" role="contentinfo">
             <div class="container text-center">
-                <span class="text-muted">&copy; 2025 <a href="https://johngreenfield.dev/" target="_blank">John Greenfield</a>. Released under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer">GPLv3 License</a>.</span>
+                <span class="text-muted">&copy; 2025 <a href="https://johngreenfield.dev/" target="_blank" rel="noopener noreferrer">John Greenfield</a>. Released under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer">GPLv3 License</a>.</span>
                 <br>
                 <span class="text-muted small">Made with ❤ in Cymru.</span>
             </div>
@@ -201,9 +201,9 @@
                                 <div class="col-md-6 mb-3">
                                     <label for="modelSelector" class="form-label">AI Model</label>
                                     <select class="form-select" id="modelSelector" disabled title="Enter an API key to change the model.">
-                                        <option value="gemini-2.5-flash-lite" selected>Gemini 2.5 Flash Lite (Default)</option>
-                                        <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-                                        <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
+                                        <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash-Lite (Default &mdash; Fast)</option>
+                                        <option value="gemini-3.8-flash">Gemini 3.8 Flash (Balanced)</option>
+                                        <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Complex Reasoning)</option>
                                     </select>
                                 </div>
                                 <div class="col-md-6 mb-3">
@@ -302,12 +302,13 @@
                                 </h4>
                                 <div id="collapseThree" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
                                     <div class="accordion-body">
-                                        The models offer a trade-off between speed and capability.
+                                        The models offer a trade-off between speed and reasoning depth (all three work with a free Google AI Studio API key):
                                         <ul>
-                                            <li><strong>Flash models</strong> are very fast and excellent for most everyday tasks.</li>
-                                            <li><strong>Pro models</strong> are more powerful and better for complex reasoning, but may be slower.</li>
+                                            <li><strong>Gemini 3.5 Flash-Lite (Default):</strong> Fastest and lightest, ideal for everyday tasks and quick rewrites.</li>
+                                            <li><strong>Gemini 3.8 Flash:</strong> Balanced speed and structured reasoning for brain dumps, routines, and breakdowns.</li>
+                                            <li><strong>Gemini 4 Hydrogen:</strong> Strongest reasoning for deep dives and tricky decisions, though responses may take slightly longer.</li>
                                         </ul>
-                                        We recommend starting with the default Flash model for the best balance of performance and capability.
+                                        We recommend starting with the default Flash-Lite model for the best responsiveness.
                                     </div>
                                 </div>
                             </div>

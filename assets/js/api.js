@@ -3,6 +3,8 @@
  */
 
 import { streamText, clearStream } from './ui-helpers.js';
+import { getSessionApiKey } from './settings.js';
+import { DEFAULT_MODEL, getAndMigrateStoredModel } from './config.js';
 
 /**
  * Manages the UI loading state by enabling/disabling buttons and showing/hiding spinners.
@@ -39,18 +41,14 @@ function setLoadingState(isLoading) {
  * @throws {Error} If the network request fails or the API returns an error.
  */
 async function baseFetch(url, options = {}) {
-  // Retrieve the key from the in-memory session store if the function exists.
-  const apiKey = typeof window.getSessionApiKey === 'function' 
-    ? window.getSessionApiKey() 
-    : '';
+  // Retrieve the key from the module-scoped in-memory session store.
+  const apiKey = getSessionApiKey();
 
-  const headers = { 
+  const headers = {
     'Content-Type': 'application/json',
     ...options.headers // Allow overriding of default headers
   };
   if (apiKey) {
-      // Log the API key being used for this request.
-      console.log('API Key used for this request:', apiKey); 
       headers['Authorization'] = `Bearer ${apiKey}`;
   }
 
@@ -62,9 +60,10 @@ async function baseFetch(url, options = {}) {
   const data = await response.json();
 
   if (!response.ok) {
-      const errorMessage = data.error || `Request failed with status ${response.status}`;
-      const errorDetails = data.details ? `<br><small>Details: ${JSON.stringify(data.details)}</small>` : ''; // Intentionally includes HTML for alert display
-      throw new Error(errorMessage + errorDetails);
+      const error = new Error(data.error || `Request failed with status ${response.status}`);
+      error.status = response.status;
+      error.details = data.details || null;
+      throw error;
   }
 
   return data;
@@ -97,15 +96,37 @@ async function fetchApiResponse(payload) {
  */
 function handleApiError(error, container) {
     console.error('API Error:', error);
-    let alertMessage = '';
+    container.replaceChildren();
+
+    const alertDiv = document.createElement('div');
+    alertDiv.setAttribute('role', 'alert');
+
+    const strong = document.createElement('strong');
+
     // Check for network errors (e.g., server is down)
     if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
-        alertMessage = `<div class="alert alert-warning" role="alert"><strong>Network Error:</strong> Could not connect to the server. Please check your internet connection.</div>`;
+        alertDiv.className = 'alert alert-warning';
+        strong.textContent = 'Network Error: ';
+        alertDiv.append(strong, document.createTextNode('Could not connect to the server. Please check your internet connection.'));
     } else {
-        // Handle API-specific or other general errors
-        alertMessage = `<div class="alert alert-danger" role="alert"><strong>An error occurred:</strong><br>${error.message}</div>`;
+        // Handle API-specific or other general errors safely without innerHTML
+        alertDiv.className = 'alert alert-danger';
+        strong.textContent = 'An error occurred:';
+        alertDiv.append(strong, document.createElement('br'), document.createTextNode(error.message || 'Unknown error.'));
+
+        if (error.details) {
+            const detailText = typeof error.details === 'string'
+                ? error.details
+                : (error.details.message || JSON.stringify(error.details));
+            if (detailText) {
+                const small = document.createElement('small');
+                small.textContent = `Details: ${detailText}`;
+                alertDiv.append(document.createElement('br'), small);
+            }
+        }
     }
-    container.innerHTML = alertMessage;
+
+    container.appendChild(alertDiv);
 }
 /**
  * Main function to handle the API request based on the selected tool.
@@ -140,7 +161,8 @@ export async function processPrompt(payload) {
 
     try {
         // --- 1. Prepare API Request ---
-        const model = localStorage.getItem('model') || 'gemini-2.5-flash-lite';
+        const hasSessionApiKey = getSessionApiKey().trim() !== '';
+        const model = hasSessionApiKey ? getAndMigrateStoredModel() : DEFAULT_MODEL;
         const language = localStorage.getItem('language') || 'en-GB';
         payload.model = model;
         payload.language = language;

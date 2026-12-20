@@ -1,18 +1,27 @@
+import { DEFAULT_MODEL, resolveModel, getAndMigrateStoredModel } from './config.js';
+
+/**
+ * Holds the user-provided API key for the current session only.
+ * Intentionally kept module-scoped (never persisted in localStorage or exposed on window).
+ * @type {string}
+ */
+let sessionApiKey = '';
+
+/**
+ * Returns the current session API key (empty string if using server fallback).
+ * @returns {string}
+ */
+export function getSessionApiKey() {
+    return sessionApiKey;
+}
+
 /**
  * Initializes all functionality related to the settings modal.
  * @param {bootstrap.Modal} settingsModal The Bootstrap modal instance.
  */
 export function initializeSettings(settingsModal) {
-    /**
-     * Holds the user-provided API key for the current session.
-     * It is intentionally not stored in localStorage for security.
-     * @type {string}
-     */
-    let sessionApiKey = '';
-
-    // Make the key accessible to other modules via a getter function.
-    window.getSessionApiKey = () => sessionApiKey;
-
+    // Migrate any deprecated model ID saved by returning users immediately on load.
+    getAndMigrateStoredModel();
 
     // --- DOM Element References ---
     const settingsModalEl = document.getElementById('settingsModal');
@@ -49,13 +58,12 @@ export function initializeSettings(settingsModal) {
         }
         if (modelSelector) {
             if (hasSessionApiKey) {
-                // If a key is present, load the user's preferred model from localStorage.
-                modelSelector.value = localStorage.getItem('model') || 'gemini-2.5-flash-lite';
+                // If a key is present, load (and migrate if needed) the user's preferred model.
+                modelSelector.value = getAndMigrateStoredModel();
             } else {
                 // If no key is present, reset to the default model and update localStorage to match.
-                const defaultModel = 'gemini-2.5-flash-lite';
-                modelSelector.value = defaultModel;
-                localStorage.setItem('model', defaultModel);
+                modelSelector.value = DEFAULT_MODEL;
+                localStorage.setItem('model', DEFAULT_MODEL);
             }
         }
         if (languagePreference) {
@@ -75,7 +83,9 @@ export function initializeSettings(settingsModal) {
             sessionApiKey = apiKeyInput.value.trim();
         }
         if (modelSelector) {
-            localStorage.setItem('model', modelSelector.value);
+            const selectedModel = sessionApiKey !== '' ? resolveModel(modelSelector.value) : DEFAULT_MODEL;
+            modelSelector.value = selectedModel;
+            localStorage.setItem('model', selectedModel);
         }
         if (languagePreference) {
             localStorage.setItem('language', languagePreference.value);

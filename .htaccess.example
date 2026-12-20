@@ -1,0 +1,26 @@
+# Catalyst Security Headers & Access Control (.htaccess.example)
+# Copy this file to `.htaccess` on Apache servers with mod_headers enabled.
+
+<IfModule mod_headers.c>
+    # Prevent MIME-type sniffing
+    Header always set X-Content-Type-Options "nosniff"
+
+    # Prevent clickjacking
+    Header always set X-Frame-Options "DENY"
+
+    # Prevent leaking referrers to external sites
+    Header always set Referrer-Policy "no-referrer"
+
+    # Restrict unnecessary browser features
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+
+    # Content Security Policy
+    # - img-src allows 'data:' so Bootstrap 5 inline SVG icons (chevrons, select arrows, switches) render properly.
+    # - style-src allows 'unsafe-inline' for Bootstrap inline style attributes.
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+</IfModule>
+
+# Block direct web access to sensitive configuration and dotfiles
+<FilesMatch "^(\.git|config\.php|package\.json|package-lock\.json)">
+    Require all denied
+</FilesMatch>
