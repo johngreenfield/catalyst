@@ -1,9 +1,7 @@
 // Main stylesheet for the Catalyst application.
-// This file acts as a manifest, importing all other SCSS partials in the correct order.
+// This file acts as a manifest, loading all SCSS partials in the correct order.
 
-@import 'partials/variables';
-@import 'partials/mixins';
-@import 'partials/base';
-@import 'partials/layout';
-@import 'partials/components';
-@import 'partials/themes';
+@use 'partials/base';
+@use 'partials/layout';
+@use 'partials/components';
+@use 'partials/themes';

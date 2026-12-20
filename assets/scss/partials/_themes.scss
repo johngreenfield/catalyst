@@ -1,5 +1,9 @@
 // _themes.scss
 // Contains all theme-specific overrides for light and dark modes.
+@use 'sass:color';
+@use 'sass:string';
+@use 'variables' as *;
+@use 'mixins' as *;
 
 /* Theme-specific overrides */
 
@@ -7,8 +11,8 @@
 [data-bs-theme=dark] {
 	// Set theme-specific secondary text color and generate primary/link color variables.
 	--bs-secondary-color: #{$accessible-secondary-dark};
-	--bs-secondary-rgb: #{red($accessible-secondary-dark)}, #{green($accessible-secondary-dark)}, #{blue($accessible-secondary-dark)};
-	@include theme-colors($primary-dark, lighten($primary-dark, 15%));
+	--bs-secondary-rgb: #{rgb-channels($accessible-secondary-dark)};
+	@include theme-colors($primary-dark, color.adjust($primary-dark, $lightness: 15%));
 
 	// Invert the body watermark and header logo for visibility on dark backgrounds.
 	body {
@@ -34,7 +38,7 @@
 
 	// Override the default focused state of the switch to use the theme's primary color.
 	.form-switch .form-check-input:focus:not(:checked) {
-		background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23e9bf96'/%3e%3c/svg%3e");
+		background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23#{string.slice('#{$primary-dark}', 2)}'/%3e%3c/svg%3e");
 	}
 
 	.navbar .form-switch .form-check-label {
@@ -46,7 +50,10 @@
 		@include button-variant($primary-dark, $primary-dark-text);
 	}
 
-	// Apply dark theme accordion styles.
+	// Ensure enabled outline-secondary buttons (e.g. Clear) meet WCAG AA contrast on dark surfaces.
+	@include outline-secondary-variant($accessible-secondary-dark, $primary-dark-text);
+
+	// Apply dark theme accordion styles (including dark active chevron for contrast on light accent).
 	.accordion {
 		@include accordion-variant($primary-dark, $primary-dark-text);
 	}
@@ -58,8 +65,8 @@
 [data-bs-theme=light] {
 	// Set theme-specific secondary text color and generate primary/link color variables.
 	--bs-secondary-color: #{$accessible-secondary-light};
-	--bs-secondary-rgb: #{red($accessible-secondary-light)}, #{green($accessible-secondary-light)}, #{blue($accessible-secondary-light)};
-	@include theme-colors($primary-light, darken($primary-light, 15%));
+	--bs-secondary-rgb: #{rgb-channels($accessible-secondary-light)};
+	@include theme-colors($primary-light, color.adjust($primary-light, $lightness: -15%));
 
 	// Ensure the light theme navbar has a solid background.
 	// The `!important` is used to override Bootstrap's inline styles if necessary.
@@ -73,12 +80,12 @@
 		background-color: #{$primary-light};
 		border-color: #{$primary-light};
 	}
-	
+
 	// Override the default focused state of the switch to use the theme's primary color.
 	.form-switch .form-check-input:focus:not(:checked) {
-		background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23{str-slice($primary-light, 2)}'/%3e%3c/svg%3e");
+		background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23#{string.slice('#{$primary-light}', 2)}'/%3e%3c/svg%3e");
 	}
-	
+
 	.navbar .form-switch .form-check-label {
 		color: #{$primary-light};
 	}
@@ -88,10 +95,13 @@
 		@include button-variant($primary-light);
 	}
 
+	// Ensure enabled outline-secondary buttons meet WCAG AA contrast on light surfaces.
+	@include outline-secondary-variant($accessible-secondary-light, #ffffff);
+
 	// Apply light theme accordion styles.
 	.accordion {
-		@include accordion-variant($primary-light, #fff);
+		@include accordion-variant($primary-light, #ffffff);
 	}
 
-	@include disabled-button-states($primary-light, #fff, $accessible-secondary-light);
+	@include disabled-button-states($primary-light, #ffffff, $accessible-secondary-light);
 }

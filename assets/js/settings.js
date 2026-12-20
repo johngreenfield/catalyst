@@ -25,6 +25,7 @@ export function initializeSettings(settingsModal) {
 
     // --- DOM Element References ---
     const settingsModalEl = document.getElementById('settingsModal');
+    const settingsForm = document.getElementById('settings-form');
     const saveSettingsButton = document.getElementById('save-settings-button');
     const apiKeyInput = document.getElementById('apiKeyInput');
     const toggleApiKeyVisibilityButton = document.getElementById('toggleApiKeyVisibility');
@@ -102,6 +103,13 @@ export function initializeSettings(settingsModal) {
 
     if (settingsModalEl) {
         settingsModalEl.addEventListener('show.bs.modal', loadSettings);
+    }
+
+    if (settingsForm) {
+        settingsForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            saveSettings();
+        });
     }
 
     if (saveSettingsButton) {

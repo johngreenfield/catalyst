@@ -1,40 +1,65 @@
 // _mixins.scss
+@use 'sass:color';
+@use 'sass:string';
+
+/// Helper returning the comma-separated RGB channels of a color.
+@function rgb-channels($c) {
+	@return #{color.channel($c, 'red', $space: rgb)}, #{color.channel($c, 'green', $space: rgb)}, #{color.channel($c, 'blue', $space: rgb)};
+}
 
 /// Generates the CSS variables for a Bootstrap theme's primary and link colors.
 /// @param {color} $primary - The primary color for the theme.
 /// @param {color} $link-hover - The color for links on hover.
 @mixin theme-colors($primary, $link-hover) {
 	--bs-primary: #{$primary};
-	--bs-primary-rgb: #{red($primary)}, #{green($primary)}, #{blue($primary)};
+	--bs-primary-rgb: #{rgb-channels($primary)};
 	--bs-link-color: #{$primary};
-	--bs-link-color-rgb: #{red($primary)}, #{green($primary)}, #{blue($primary)};
+	--bs-link-color-rgb: #{rgb-channels($primary)};
 	--bs-link-hover-color: #{$link-hover};
-	--bs-link-hover-color-rgb: #{red($link-hover)}, #{green($link-hover)}, #{blue($link-hover)};
+	--bs-link-hover-color-rgb: #{rgb-channels($link-hover)};
 }
 
 /// Generates the CSS variables for a Bootstrap .btn-primary override.
 /// @param {color} $bg - The background color of the button.
 /// @param {color} $color [#fff] - The text color of the button.
-@mixin button-variant($bg, $color: #fff) {
+@mixin button-variant($bg, $color: #ffffff) {
 	--bs-btn-bg: #{$bg};
 	--bs-btn-border-color: #{$bg};
 	--bs-btn-color: #{$color};
 	--bs-btn-hover-color: #{$color};
 	--bs-btn-active-color: #{$color};
-	--bs-btn-hover-bg: #{darken($bg, 10%)};
-	--bs-btn-hover-border-color: #{darken($bg, 12%)};
-	--bs-btn-active-bg: #{darken($bg, 15%)};
-	--bs-btn-active-border-color: #{darken($bg, 17%)};
-	--bs-btn-focus-shadow-rgb: #{red($bg)}, #{green($bg)}, #{blue($bg)};
+	--bs-btn-hover-bg: #{color.adjust($bg, $lightness: -10%)};
+	--bs-btn-hover-border-color: #{color.adjust($bg, $lightness: -12%)};
+	--bs-btn-active-bg: #{color.adjust($bg, $lightness: -15%)};
+	--bs-btn-active-border-color: #{color.adjust($bg, $lightness: -17%)};
+	--bs-btn-focus-shadow-rgb: #{rgb-channels($bg)};
 }
 
-/// Generates the CSS variables for Bootstrap accordion overrides.
+/// Generates accessible styles for enabled and disabled .btn-outline-secondary buttons.
+/// @param {color} $color - Accessible text and border color for the button.
+/// @param {color} $hover-text - Text color when hovered/active on the filled background.
+@mixin outline-secondary-variant($color, $hover-text) {
+	.btn-outline-secondary {
+		--bs-btn-color: #{$color};
+		--bs-btn-border-color: #{$color};
+		--bs-btn-hover-color: #{$hover-text};
+		--bs-btn-hover-bg: #{$color};
+		--bs-btn-hover-border-color: #{$color};
+		--bs-btn-active-color: #{$hover-text};
+		--bs-btn-active-bg: #{$color};
+		--bs-btn-active-border-color: #{$color};
+		--bs-btn-focus-shadow-rgb: #{rgb-channels($color)};
+	}
+}
+
+/// Generates the CSS variables for Bootstrap accordion overrides, including active chevron SVG color.
 /// @param {color} $active-bg - The background color for an active accordion button.
-/// @param {color} $active-color - The text and icon color for an active accordion button.
+/// @param {color} $active-color - The text and chevron icon color for an active accordion button.
 @mixin accordion-variant($active-bg, $active-color) {
+	$active-hex: string.slice('#{$active-color}', 2);
 	--bs-accordion-button-active-bg: #{$active-bg};
 	--bs-accordion-button-active-color: #{$active-color};
-	--bs-accordion-icon-active-color: #{$active-color};
+	--bs-accordion-btn-active-icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23#{$active-hex}' stroke-linecap='round' stroke-linejoin='round'%3e%3cpath d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
 }
 
 /// Generates styles for disabled buttons within a theme.

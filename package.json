@@ -1,8 +1,15 @@
 {
+  "scripts": {
+    "build:css": "sass assets/scss/style.scss assets/css/style.css --no-source-map",
+    "watch:css": "sass --watch assets/scss/style.scss:assets/css/style.css --no-source-map"
+  },
   "dependencies": {
     "bootstrap": "^5.3.7",
     "bootstrap-icons": "^1.11.3",
     "dompurify": "^3.1.6",
     "marked": "^16.1.1"
+  },
+  "devDependencies": {
+    "sass": "^2.2.0"
   }
 }

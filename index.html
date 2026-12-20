@@ -90,7 +90,7 @@
                                 <label for="tool-selector" class="col-form-label">Select Tool:</label>
                             </div>
                             <div class="col-auto">
-                                <select class="form-select" id="tool-selector" aria-controls="formalizer-options time-estimator-options">
+                                <select class="form-select" id="tool-selector" aria-controls="formalizer-options spoons-options">
                                     <option value="general_assistant" selected>General Assistant</option>
                                     <option value="task_breakdown">Task Breakdown</option>
                                     <option value="brain_dump_organizer">Brain Dump Organizer</option>
@@ -127,7 +127,11 @@
                     </fieldset>
                     <div class="mb-3">
                         <label for="prompt-input" class="form-label visually-hidden">Your Prompt:</label>
-                        <textarea class="form-control" id="prompt-input" rows="4" placeholder="e.g., 'Write an email to my boss asking for a raise'"></textarea>
+                        <textarea class="form-control" id="prompt-input" rows="4" aria-describedby="prompt-char-count prompt-feedback" placeholder="e.g., 'Write an email to my boss asking for a raise'"></textarea>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mt-1">
+                            <div id="prompt-feedback" class="invalid-feedback d-block my-0" aria-live="polite"></div>
+                            <div id="prompt-char-count" class="form-text text-end ms-auto my-0">0 / 2000</div>
+                        </div>
                     </div>
 
                     <div>
@@ -147,7 +151,8 @@
                     <h2 id="result-heading" class="visually-hidden">Result:</h2>
                 </div>
                 <div class="position-relative">
-                    <div id="result-container" class="is-placeholder" aria-live="polite"></div>
+                    <div id="status-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+                    <div id="result-container" class="is-placeholder" aria-busy="false"></div>
                     <button id="copy-result-button" class="btn btn-sm btn-outline-secondary copy-button" aria-label="Copy result to clipboard" style="display: none;" title="Copy to clipboard">
                         <i class="bi bi-clipboard" aria-hidden="true"></i>
                     </button>
@@ -163,7 +168,7 @@
         <!-- --- Footer --- -->
         <footer class="footer mt-auto py-3 bg-body-tertiary" role="contentinfo">
             <div class="container text-center">
-                <span class="text-muted">&copy; 2025 <a href="https://johngreenfield.dev/" target="_blank" rel="noopener noreferrer">John Greenfield</a>. Released under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer">GPLv3 License</a>.</span>
+                <span class="text-muted">&copy; 2026 <a href="https://johngreenfield.dev/" target="_blank" rel="noopener noreferrer">John Greenfield</a>. Released under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer">GPLv3 License</a>.</span>
                 <br>
                 <span class="text-muted small">Made with ❤ in Cymru.</span>
             </div>
@@ -178,7 +183,7 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body" id="settingsModalBody">
-                        <form>
+                        <form id="settings-form">
                             <!-- API Key Input -->
                             <div class="mb-4">
                                 <label for="apiKeyInput" class="form-label">Gemini API Key</label>
@@ -278,7 +283,7 @@
                                 </h4>
                                 <div id="collapseOne" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
                                     <div class="accordion-body">
-                                        Yes. Your privacy is a top priority. No data from your prompts or the results you receive is ever stored on our servers. Any application preferences, such as your theme or chosen AI model, are saved directly on your own device. Your API key is used only for this session and is sent directly to the Google Gemini API to process your requests. It is never stored and will be forgotten when you close this tab.
+                                        Yes. Your privacy is a top priority. No data from your prompts or the results you receive is ever stored on our servers. Any application preferences, such as your theme or chosen AI model, are saved directly on your own device. If you provide your own Gemini API key, it is kept in memory for this session only and proxied transiently through Catalyst's PHP backend to Google's Gemini API—it is never stored, logged, or persisted, and is forgotten as soon as you close this tab.
                                     </div>
                                 </div>
                             </div>
@@ -325,7 +330,7 @@
                                             <li><kbd>?</kbd> - Open this help window.</li>
                                             <li><kbd>Ctrl</kbd> + <kbd>,</kbd> or <kbd>Cmd</kbd> + <kbd>,</kbd> - Open Settings.</li>
                                             <li><kbd>Ctrl</kbd> + <kbd>Enter</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd> - Submit the prompt.</li>
-                                            <li><kbd>Esc</kbd> - Clear the prompt input (when focused).</li>
+                                            <li><kbd>Esc</kbd> - Unfocus the prompt input field.</li>
                                         </ul>
                                     </div>
                                 </div>

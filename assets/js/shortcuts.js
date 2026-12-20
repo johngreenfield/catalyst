@@ -6,7 +6,6 @@
 export function initializeShortcuts(helpModal, settingsModal) {
     const promptInput = document.getElementById('prompt-input');
     const submitButton = document.getElementById('submit-button');
-    const clearButton = document.getElementById('clear-button');
 
     document.addEventListener('keydown', (event) => {
         // This should not trigger if the user is already typing in an input field.
@@ -47,13 +46,10 @@ export function initializeShortcuts(helpModal, settingsModal) {
             }
         }
 
-        // Shortcut to clear the prompt input: Press Escape
-        // This should only trigger when the prompt input is focused.
+        // Shortcut to unfocus the prompt input without losing draft or results: Press Escape
         if (event.key === 'Escape' && document.activeElement === promptInput) {
-            event.preventDefault(); // Prevent any other 'Escape' behavior like closing modals.
-            if (clearButton) {
-                clearButton.click();
-            }
+            event.preventDefault();
+            promptInput.blur();
         }
     });
 }

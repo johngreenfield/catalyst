@@ -95,16 +95,35 @@ Follow these steps to set up the Catalyst project on your local machine. This gu
 
     To use the application, you must provide your own Google Gemini API key. You can obtain a free key from [Google AI Studio](https://aistudio.google.com/).
 
-    - Inside the `api/` directory, copy the file `config.php.example` and rename it to `config.php`.
-    - Update the following line in `config.php`, replacing `'YOUR_GEMINI_API_KEY'` with your actual key:
+    - Inside the `api/gemini/` directory, copy `config.php.example` and rename it to `config.php`.
+    - Update `config.php`, replacing `'YOUR_GEMINI_API_KEY_HERE'` with your actual key (and keep `GEMINI_API_URL` configured for the Gemini `v1beta` endpoint):
 
     ```php
     <?php
-    // Gemini API Configuration
-    define('GEMINI_API_KEY', 'YOUR_GEMINI_API_KEY');
+    // Base URL for the Google Gemini API.
+    define('GEMINI_API_URL', 'https://generativelanguage.googleapis.com/v1beta/models');
+
+    // Gemini API Key.
+    define('GEMINI_API_KEY', 'YOUR_GEMINI_API_KEY_HERE');
     ```
 
-4.  **Run the Application**
+    Catalyst defaults to `gemini-3.5-flash-lite` for server fallback requests and supports BYOK switching to `gemini-3.8-flash` and `gemini-4-hydrogen` (all three work with free Google AI Studio API keys).
+
+4.  **Build Stylesheets (Optional for Development)**
+
+    Styles are authored in SCSS under `assets/scss/` and compiled to `assets/css/style.css` using Dart Sass:
+
+    ```bash
+    npm run build:css
+    ```
+
+    To recompile automatically while editing `.scss` files:
+
+    ```bash
+    npm run watch:css
+    ```
+
+5.  **Run the Application**
 
     - Ensure your local web server (e.g., Apache) is running.
     - Access the project in your web browser. The URL will depend on your local server setup (e.g., `http://catalyst.test` if using Laragon's automatic virtual hosts, or `http://localhost/catalyst`).
@@ -134,8 +153,8 @@ If you have an idea for a new feature or an improvement, please open an issue to
 Thank you for your interest in contributing to Catalyst!
 
 ## To-Do List
-- [ ] Fix Clear btn contrast ratio issue.
-- [ ] Fix accordion chevron dark theme colour issue.
+- [x] Fix Clear btn contrast ratio issue.
+- [x] Fix accordion chevron dark theme colour issue.
 - [ ] Prompt improvement and testing in AI Studio.
 - [ ] Add Troubleshooting section to Readme.
 

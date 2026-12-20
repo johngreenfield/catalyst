@@ -1,5 +1,6 @@
 // _layout.scss
 // Contains styles for major layout containers like header, logo, and the results container.
+@use 'variables' as *;
 
 .logo {
 	max-width: 100px;
@@ -18,23 +19,32 @@ header {
 	}
 }
 
-/* Styles the container for API results, ensuring it's readable and preserves formatting like newlines. */
+/* Styles the container for rendered Markdown API results. */
 #result-container {
 	background-color: $result-container-bg-light;
 	border: 1px solid #dee2e6;
 	border-radius: 0.25rem;
 	padding: 1rem;
 	min-height: 150px;
-	white-space: pre-wrap;
 	position: relative;
+
+	pre {
+		white-space: pre-wrap;
+		overflow-x: auto;
+	}
+
+	> :last-child {
+		margin-bottom: 0;
+	}
 
 	/* Styles the placeholder text shown when the result container is empty. */
 	&.is-placeholder::before {
 		content: "Hi, I'm Catalyst, your executive function assistant.\AWhenever you're ready, select a tool above, and we'll dive in!";
+		white-space: pre-wrap;
 		position: absolute;
 		top: 50%;
 		left: 50%;
-		transform: translate(-50%, -50%); // Use the theme's secondary color for better accessibility and consistency.
+		transform: translate(-50%, -50%);
 		color: var(--bs-secondary-color);
 		font-style: italic;
 		width: 90%;

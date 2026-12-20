@@ -2,7 +2,7 @@
  * Handles all communication with the backend API.
  */
 
-import { streamText, clearStream } from './ui-helpers.js';
+import { streamText, clearStream, announceStatus } from './ui-helpers.js';
 import { getSessionApiKey } from './settings.js';
 import { DEFAULT_MODEL, getAndMigrateStoredModel } from './config.js';
 
@@ -34,6 +34,7 @@ function setLoadingState(isLoading) {
     submitButton.disabled = isLoading;
     clearButton.disabled = isLoading;
     stopButton.style.display = isLoading ? 'inline-block' : 'none';
+    resultContainer.setAttribute('aria-busy', isLoading ? 'true' : 'false');
 
     if (isLoading) {
         spinner.classList.remove('d-none');
@@ -245,17 +246,16 @@ function handleApiError(error, container) {
  * @param {number|string} [payload.spoons] The spoon count for energy-related tools.
  */
 export async function processPrompt(payload) {
-    const inputText = document.getElementById('prompt-input').value;
+    const inputText = (payload.text || '').trim();
     const resultContainer = document.getElementById('result-container');
     const copyButton = document.getElementById('copy-result-button');
 
     if (!inputText) {
-        alert('Please enter some text.');
         return;
     }
 
     resultContainer.classList.remove('is-placeholder');
-    resultContainer.innerHTML = '';
+    resultContainer.replaceChildren();
 
 
     // --- Prepare UI for new request ---
@@ -268,6 +268,7 @@ export async function processPrompt(payload) {
     activeAbortController = controller;
 
     setLoadingState(true);
+    announceStatus('Generating response.');
 
     try {
         // --- 1. Prepare API Request ---
@@ -286,6 +287,9 @@ export async function processPrompt(payload) {
         if (activeRequestId === requestId && copyButton && resultContainer.innerText.trim() !== '') {
             copyButton.style.display = 'block';
         }
+        if (activeRequestId === requestId) {
+            announceStatus('Response ready.');
+        }
     } catch (error) {
         if (activeRequestId !== requestId) {
             return;
@@ -296,9 +300,11 @@ export async function processPrompt(payload) {
                 resultContainer.replaceChildren();
                 resultContainer.classList.add('is-placeholder');
             }
+            announceStatus('Generation stopped.');
             return;
         }
         handleApiError(error, resultContainer);
+        announceStatus('An error occurred while generating the response.');
     } finally {
         if (activeAbortController === controller) {
             activeAbortController = null;
